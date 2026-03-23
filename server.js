@@ -3,7 +3,6 @@ const express = require('express');
 const cors = require('cors');
 const Razorpay = require('razorpay');
 const crypto = require('crypto');
-const nodemailer = require('nodemailer');
 const mongoose = require('mongoose'); 
 
 const app = express();
@@ -52,21 +51,30 @@ const razorpay = new Razorpay({
 });
 
 // ==========================================
-// 3. EMAIL SETUP (Updated for Render - IPv4 Fix)
+// 3. EMAIL SETUP (Brevo API - Firewall Proof)
 // ==========================================
-const transporter = nodemailer.createTransport({
-    host: 'smtp.hostinger.com',
-    port: 587,             
-    secure: false,         
-    auth: {
-        user: process.env.EMAIL_USER, 
-        pass: process.env.EMAIL_PASS  
-    },
-    tls: {                 
-        rejectUnauthorized: false 
-    },
-    family: 4  // 👈 THE FIX: Forces IPv4 connection to bypass Render's IPv6 block
-});
+const sendEmail = async (to, subject, htmlContent) => {
+    try {
+        const response = await fetch('https://api.brevo.com/v3/smtp/email', {
+            method: 'POST',
+            headers: {
+                'accept': 'application/json',
+                'api-key': process.env.BREVO_API_KEY,
+                'content-type': 'application/json'
+            },
+            body: JSON.stringify({
+                sender: { name: "MTS Travels India", email: "info@mtstravelsindia.com" },
+                to: [{ email: to }],
+                subject: subject,
+                htmlContent: htmlContent
+            })
+        });
+        const result = await response.json();
+        console.log(`📩 Email to ${to}:`, result.messageId ? "✅ SUCCESS" : "❌ FAILED", result);
+    } catch (error) {
+        console.error("❌ Email API Error:", error);
+    }
+};
 
 // --- API 1: CREATE AN ORDER ---
 app.post('/api/create-order', async (req, res) => {
@@ -123,126 +131,39 @@ app.post('/api/verify-payment', async (req, res) => {
             console.error("❌ Database Save Error:", dbError);
         }
 
-        const mailOptionsCustomer = {
-            from: 'MTS Travels India <info@mtstravelsindia.com>',
-            to: bookingData.email, 
-            subject: `Booking Confirmed: ${bookingData.direction} - MTS Travels India`,
-            html: `
-                <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 30px 15px; margin: 0;">
-                    <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
-                        
-                        <tr>
-                            <td align="center" style="background-color: #111827; padding: 0; border-bottom: 4px solid #ffc800;">
-                                <a href="https://mtstravelsindia.com" target="_blank" style="display: block;">
-                                    <img 
-                                        src="https://i.ibb.co/ZRZp0j5z/Chat-GPT-Image-Mar-23-2026-02-08-20-AM.png" 
-                                        alt="MTS Travels India - Booking Confirmed" 
-                                        width="600" 
-                                        style="display: block; width: 100%; max-width: 600px; height: auto; border: 0;"
-                                    />
-                                </a>
-                            </td>
-                        </tr>
+        const customerHtml = `
+            <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 30px 15px; margin: 0;">
+                <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
+                    <tr>
+                        <td align="center" style="background-color: #111827; padding: 0; border-bottom: 4px solid #ffc800;">
+                            <img src="https://i.ibb.co/ZRZp0j5z/Chat-GPT-Image-Mar-23-2026-02-08-20-AM.png" alt="MTS Travels India" width="600" style="display: block; width: 100%; height: auto; border: 0;" />
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 40px 30px;">
+                            <p style="font-size: 16px; color: #334155;">Hi <strong>${bookingData.name}</strong>,<br><br>Your cab is officially booked! We received your payment of <strong>₹${bookingData.price}</strong>.</p>
+                            <div style="background-color: #f1f5f9; padding: 25px; border-radius: 6px;">
+                                <h3 style="color: #0F8A7C;">Trip Summary</h3>
+                                <p><strong>Route:</strong> ${bookingData.direction}</p>
+                                <p><strong>Date:</strong> ${bookingData.date} at ${bookingData.time}</p>
+                                <p><strong>Vehicle:</strong> ${bookingData.specificVehicle}</p>
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </div>`;
 
-                        <tr>
-                            <td style="padding: 40px 30px;">
-                                <p style="margin: 0 0 20px 0; font-size: 16px; color: #334155; line-height: 1.6;">
-                                    Hi <strong>${bookingData.name}</strong>,<br><br>
-                                    Thank you for choosing MTS Travels India. We have securely received your payment of <strong style="color: #059669; font-size: 18px;">₹${bookingData.price}</strong>. Your cab is officially booked! 🎉
-                                </p>
-                                
-                                <div style="background-color: #f1f5f9; border-left: 4px solid #0F8A7C; border-radius: 6px; padding: 25px; margin: 30px 0;">
-                                    <h3 style="margin: 0 0 15px 0; color: #0F8A7C; font-size: 18px; text-transform: uppercase; letter-spacing: 1px;">Trip Summary</h3>
-                                    
-                                    <table width="100%" border="0" cellpadding="8" cellspacing="0" style="font-size: 15px; color: #475569;">
-                                        <tr>
-                                            <td width="40%" style="border-bottom: 1px solid #e2e8f0;"><strong>Route:</strong></td>
-                                            <td style="border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 500;">${bookingData.direction}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="border-bottom: 1px solid #e2e8f0;"><strong>Date & Time:</strong></td>
-                                            <td style="border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 500;">${bookingData.date} at ${bookingData.time}</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="border-bottom: 1px solid #e2e8f0;"><strong>Vehicle:</strong></td>
-                                            <td style="border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 500;">${bookingData.specificVehicle} (${bookingData.vehicleType})</td>
-                                        </tr>
-                                        <tr>
-                                            <td style="border-bottom: 1px solid #e2e8f0;"><strong>Trip Type:</strong></td>
-                                            <td style="border-bottom: 1px solid #e2e8f0; color: #0f172a; font-weight: 500; text-transform: capitalize;">${bookingData.tripType.replace('_', ' ')}</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Passengers:</strong></td>
-                                            <td style="color: #0f172a; font-weight: 500;">${bookingData.passengers}</td>
-                                        </tr>
-                                    </table>
-                                </div>
+        const adminHtml = `
+            <div style="font-family: Arial; padding: 20px; border: 2px solid #ffc800;">
+                <h2 style="color: #d97706;">🚨 New Paid Booking!</h2>
+                <p><strong>Name:</strong> ${bookingData.name}</p>
+                <p><strong>Route:</strong> ${bookingData.direction}</p>
+                <p><strong>Payment ID:</strong> ${razorpay_payment_id}</p>
+            </div>`;
 
-                                <p style="margin: 0 0 20px 0; font-size: 16px; color: #334155; line-height: 1.6;">
-                                    <strong style="color: #111827;">What happens next?</strong><br>
-                                    We will assign a professional driver for your trip and share their contact details and vehicle number with you shortly before your scheduled pickup.
-                                </p>
-
-                                <p style="margin: 0; font-size: 16px; color: #334155; line-height: 1.6;">
-                                    Safe travels,<br>
-                                    <strong style="color: #111827;">The MTS Travels Team</strong>
-                                </p>
-                            </td>
-                        </tr>
-
-                        <tr>
-                            <td style="background-color: #f8fafc; padding: 30px; text-align: center; border-top: 1px solid #e2e8f0;">
-                                <p style="margin: 0 0 10px 0; font-size: 14px; color: #64748b;">
-                                    Need assistance? Call us 24/7 at <br>
-                                    <a href="tel:+917217667160" style="color: #0F8A7C; text-decoration: none; font-size: 18px; font-weight: bold; display: inline-block; margin-top: 5px;">+91 72176 67160</a>
-                                </p>
-                                <p style="margin: 15px 0 0 0; font-size: 12px; color: #94a3b8;">
-                                    © ${new Date().getFullYear()} MTS Travels India. All rights reserved.
-                                </p>
-                            </td>
-                        </tr>
-                    </table>
-                </div>
-            `
-        };
-
-        const mailOptionsAdmin = {
-            from: 'MTS Website <info@mtstravelsindia.com>',
-            to: 'mtstravelshelp@gmail.com', 
-            subject: `🚨 NEW BOOKING: ${bookingData.direction} (₹${bookingData.price})`,
-            html: `
-                <div style="font-family: Arial, sans-serif; padding: 20px; border: 2px solid #ffc800; border-radius: 10px;">
-                    <h2 style="color: #d97706; margin-top: 0;">🚨 New Paid Booking Received!</h2>
-                    
-                    <h3 style="border-bottom: 1px solid #eee; padding-bottom: 5px;">Customer Details</h3>
-                    <p><strong>Name:</strong> ${bookingData.name}</p>
-                    <p><strong>Phone:</strong> <a href="tel:${bookingData.phone}">${bookingData.phone}</a></p>
-                    <p><strong>Email:</strong> ${bookingData.email}</p>
-                    <p><strong>Passengers:</strong> ${bookingData.passengers}</p>
-                    
-                    <h3 style="border-bottom: 1px solid #eee; padding-bottom: 5px;">Trip Details</h3>
-                    <p><strong>Route:</strong> ${bookingData.direction}</p>
-                    <p><strong>Trip Type:</strong> ${bookingData.tripType}</p>
-                    <p><strong>Vehicle Requested:</strong> ${bookingData.specificVehicle} (${bookingData.vehicleType})</p>
-                    <p><strong>Date:</strong> ${bookingData.date}</p>
-                    <p><strong>Time:</strong> ${bookingData.time}</p>
-                    
-                    <h3 style="border-bottom: 1px solid #eee; padding-bottom: 5px;">Payment</h3>
-                    <p><strong>Amount Paid:</strong> ₹${bookingData.price}</p>
-                    <p><strong>Payment ID:</strong> ${razorpay_payment_id}</p>
-                </div>
-            `
-        };
-
-        transporter.sendMail(mailOptionsCustomer, (error, info) => {
-            if (error) console.log("Customer Email Error:", error);
-            else console.log("✅ Customer Receipt Sent!");
-        });
-
-        transporter.sendMail(mailOptionsAdmin, (error, info) => {
-            if (error) console.log("Admin Email Error:", error);
-            else console.log("✅ Admin Alert Sent to mtstravelshelp@gmail.com!");
-        });
+        // 🔥 Triggering the new Brevo API Emails
+        await sendEmail(bookingData.email, `Booking Confirmed: ${bookingData.direction}`, customerHtml);
+        await sendEmail('mtstravelshelp@gmail.com', `🚨 NEW BOOKING: ${bookingData.direction}`, adminHtml);
 
         res.json({ success: true, message: "Payment verified successfully" });
     } else {
@@ -253,12 +174,9 @@ app.post('/api/verify-payment', async (req, res) => {
 // --- API 3: GET ALL BOOKINGS (Admin Only) ---
 app.get('/api/bookings', async (req, res) => {
     const secretPin = req.query.pin;
-
-    // ✅ Securely checking PIN from .env
     if (secretPin !== process.env.ADMIN_PIN) {
         return res.status(401).json({ success: false, message: "Unauthorized: Incorrect PIN" });
     }
-
     try {
         const allBookings = await Booking.find().sort({ bookedAt: -1 });
         res.json({ success: true, bookings: allBookings });
