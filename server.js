@@ -37,6 +37,9 @@ const bookingSchema = new mongoose.Schema({
     price: Number,
     paymentId: String,
     orderId: String,
+    // 🚨 ADDED WEDDING CAR FIELDS:
+    dateTo: String,
+    requirements: String,
     bookedAt: { type: Date, default: Date.now }
 });
 
@@ -113,16 +116,19 @@ app.post('/api/verify-payment', async (req, res) => {
                 customerName: bookingData.name,
                 customerEmail: bookingData.email,
                 customerPhone: bookingData.phone,
-                route: bookingData.direction,
-                tripType: bookingData.tripType,
-                vehicleType: bookingData.vehicleType,
-                specificVehicle: bookingData.specificVehicle,
-                date: bookingData.date,
-                time: bookingData.time,
-                passengers: bookingData.passengers,
-                price: bookingData.price,
+                // 🚨 Added fallbacks just in case a Wedding Car booking triggers this
+                route: bookingData.direction || 'Wedding Car Rental',
+                tripType: bookingData.tripType || 'Event Booking',
+                vehicleType: bookingData.vehicleType || 'Luxury Class',
+                specificVehicle: bookingData.specificVehicle || bookingData.carName || 'Premium Vehicle',
+                date: bookingData.date || bookingData.dateFrom, 
+                time: bookingData.time || 'TBD',
+                passengers: bookingData.passengers || null,
+                price: bookingData.price || 0,
                 paymentId: razorpay_payment_id,
-                orderId: razorpay_order_id
+                orderId: razorpay_order_id,
+                dateTo: bookingData.dateTo || '',
+                requirements: bookingData.requirements || ''
             });
 
             await newBooking.save(); 
@@ -146,36 +152,48 @@ app.post('/api/verify-payment', async (req, res) => {
                     <tr>
                         <td style="padding: 40px 30px;">
                             <h2 style="color: #111827; margin-top: 0;">Booking Confirmed! ✅</h2>
-                            <p style="font-size: 16px; color: #4b5563; line-height: 1.5;">Hi <strong>${bookingData.name}</strong>,<br><br>Thank you for choosing MTS Travels India. We have successfully received your payment of <strong>₹${bookingData.price}</strong>. Your cab is officially booked and confirmed.</p>
+                            <p style="font-size: 16px; color: #4b5563; line-height: 1.5;">Hi <strong>${bookingData.name}</strong>,<br><br>Thank you for choosing MTS Travels India. We have successfully received your payment of <strong>₹${bookingData.price || '0'}</strong>. Your booking is officially confirmed.</p>
                             
                             <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 25px; border-radius: 8px; margin-top: 25px;">
                                 <h3 style="color: #0F8A7C; margin-top: 0; border-bottom: 2px solid #0F8A7C; padding-bottom: 8px; display: inline-block;">Your Trip Summary</h3>
                                 
                                 <table width="100%" style="font-size: 15px; color: #334155; line-height: 2;">
                                     <tr>
-                                        <td width="40%"><strong>Route:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.direction}</td>
+                                        <td width="40%"><strong>Route/Service:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.direction || 'Wedding Car Rental'}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Trip Type:</strong></td>
-                                        <td style="color: #111827; font-weight: 600; text-transform: capitalize;">${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'N/A'}</td>
+                                        <td style="color: #111827; font-weight: 600; text-transform: capitalize;">${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'Event Booking'}</td>
                                     </tr>
                                     <tr>
                                         <td><strong>Vehicle:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.specificVehicle}</td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.specificVehicle || bookingData.carName || 'Premium Vehicle'}</td>
                                     </tr>
                                     <tr>
-                                        <td><strong>Pickup Date:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.date}</td>
+                                        <td><strong>Start Date:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.date || bookingData.dateFrom}</td>
                                     </tr>
+                                    ${bookingData.dateTo ? `
+                                    <tr>
+                                        <td><strong>End Date:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.dateTo}</td>
+                                    </tr>` : ''}
+                                    ${bookingData.time ? `
                                     <tr>
                                         <td><strong>Pickup Time:</strong></td>
                                         <td style="color: #111827; font-weight: 600;">${bookingData.time}</td>
-                                    </tr>
+                                    </tr>` : ''}
+                                    ${bookingData.passengers ? `
                                     <tr>
                                         <td><strong>Passengers:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.passengers || 'N/A'}</td>
-                                    </tr>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.passengers}</td>
+                                    </tr>` : ''}
+                                    ${bookingData.requirements ? `
+                                    <tr>
+                                        <td><strong>Requirements:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.requirements}</td>
+                                    </tr>` : ''}
                                 </table>
                             </div>
 
@@ -210,13 +228,15 @@ app.post('/api/verify-payment', async (req, res) => {
 
                     <div style="background-color: #f9fafb; padding: 20px; border-radius: 6px; margin-top: 20px;">
                         <h3 style="margin-top: 0; color: #111827; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px;">Trip Details</h3>
-                        <p style="margin: 5px 0;"><strong>Amount Paid:</strong> <span style="color: #047857; font-weight: bold; font-size: 16px;">₹${bookingData.price}</span></p>
-                        <p style="margin: 5px 0;"><strong>Route:</strong> ${bookingData.direction}</p>
-                        <p style="margin: 5px 0;"><strong>Trip Type:</strong> ${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'N/A'}</p>
-                        <p style="margin: 5px 0;"><strong>Vehicle:</strong> ${bookingData.specificVehicle} (${bookingData.vehicleType})</p>
-                        <p style="margin: 5px 0;"><strong>Date:</strong> ${bookingData.date}</p>
-                        <p style="margin: 5px 0;"><strong>Time:</strong> ${bookingData.time}</p>
-                        <p style="margin: 5px 0;"><strong>Passengers:</strong> ${bookingData.passengers || 'N/A'}</p>
+                        <p style="margin: 5px 0;"><strong>Amount Paid:</strong> <span style="color: #047857; font-weight: bold; font-size: 16px;">₹${bookingData.price || '0'}</span></p>
+                        <p style="margin: 5px 0;"><strong>Route/Service:</strong> ${bookingData.direction || 'Wedding Car Rental'}</p>
+                        <p style="margin: 5px 0;"><strong>Trip Type:</strong> ${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'Event Booking'}</p>
+                        <p style="margin: 5px 0;"><strong>Vehicle:</strong> ${bookingData.specificVehicle || bookingData.carName || 'Premium Vehicle'} (${bookingData.vehicleType || 'Luxury'})</p>
+                        <p style="margin: 5px 0;"><strong>Date:</strong> ${bookingData.date || bookingData.dateFrom}</p>
+                        ${bookingData.dateTo ? `<p style="margin: 5px 0;"><strong>End Date:</strong> ${bookingData.dateTo}</p>` : ''}
+                        ${bookingData.time ? `<p style="margin: 5px 0;"><strong>Time:</strong> ${bookingData.time}</p>` : ''}
+                        ${bookingData.passengers ? `<p style="margin: 5px 0;"><strong>Passengers:</strong> ${bookingData.passengers}</p>` : ''}
+                        ${bookingData.requirements ? `<p style="margin: 5px 0;"><strong>Requirements:</strong> ${bookingData.requirements}</p>` : ''}
                     </div>
 
                     <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #6b7280;">
@@ -227,10 +247,10 @@ app.post('/api/verify-payment', async (req, res) => {
             </div>`;
 
         // 🔥 Triggering the new Brevo API Emails
-        await sendEmail(bookingData.email, `Booking Confirmed: ${bookingData.direction}`, customerHtml);
+        await sendEmail(bookingData.email, `Booking Confirmed: ${bookingData.direction || 'Wedding Car Rental'}`, customerHtml);
         
         // 👉 Using your specified email to receive notifications
-        await sendEmail('mtstravelshelp@gmail.com', `🚨 PAID BOOKING: ${bookingData.name} - ${bookingData.direction}`, adminHtml);
+        await sendEmail('mtstravelshelp@gmail.com', `🚨 PAID BOOKING: ${bookingData.name} - ${bookingData.direction || 'Wedding Car Rental'}`, adminHtml);
 
         res.json({ success: true, message: "Payment verified successfully" });
     } else {
