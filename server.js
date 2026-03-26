@@ -131,6 +131,10 @@ app.post('/api/verify-payment', async (req, res) => {
             console.error("❌ Database Save Error:", dbError);
         }
 
+        // ==========================================
+        // 📧 UPDATED DETAILED EMAIL TEMPLATES
+        // ==========================================
+
         const customerHtml = `
             <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 30px 15px; margin: 0;">
                 <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
@@ -141,29 +145,92 @@ app.post('/api/verify-payment', async (req, res) => {
                     </tr>
                     <tr>
                         <td style="padding: 40px 30px;">
-                            <p style="font-size: 16px; color: #334155;">Hi <strong>${bookingData.name}</strong>,<br><br>Your cab is officially booked! We received your payment of <strong>₹${bookingData.price}</strong>.</p>
-                            <div style="background-color: #f1f5f9; padding: 25px; border-radius: 6px;">
-                                <h3 style="color: #0F8A7C;">Trip Summary</h3>
-                                <p><strong>Route:</strong> ${bookingData.direction}</p>
-                                <p><strong>Date:</strong> ${bookingData.date} at ${bookingData.time}</p>
-                                <p><strong>Vehicle:</strong> ${bookingData.specificVehicle}</p>
+                            <h2 style="color: #111827; margin-top: 0;">Booking Confirmed! ✅</h2>
+                            <p style="font-size: 16px; color: #4b5563; line-height: 1.5;">Hi <strong>${bookingData.name}</strong>,<br><br>Thank you for choosing MTS Travels India. We have successfully received your payment of <strong>₹${bookingData.price}</strong>. Your cab is officially booked and confirmed.</p>
+                            
+                            <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; padding: 25px; border-radius: 8px; margin-top: 25px;">
+                                <h3 style="color: #0F8A7C; margin-top: 0; border-bottom: 2px solid #0F8A7C; padding-bottom: 8px; display: inline-block;">Your Trip Summary</h3>
+                                
+                                <table width="100%" style="font-size: 15px; color: #334155; line-height: 2;">
+                                    <tr>
+                                        <td width="40%"><strong>Route:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.direction}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Trip Type:</strong></td>
+                                        <td style="color: #111827; font-weight: 600; text-transform: capitalize;">${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'N/A'}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Vehicle:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.specificVehicle}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Pickup Date:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.date}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Pickup Time:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.time}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Passengers:</strong></td>
+                                        <td style="color: #111827; font-weight: 600;">${bookingData.passengers || 'N/A'}</td>
+                                    </tr>
+                                </table>
                             </div>
+
+                            <div style="margin-top: 25px;">
+                                <h4 style="color: #111827; margin-bottom: 10px;">Contact Details Provided:</h4>
+                                <p style="margin: 0; color: #4b5563;"><strong>Phone:</strong> ${bookingData.phone}</p>
+                                <p style="margin: 5px 0 0 0; color: #4b5563;"><strong>Email:</strong> ${bookingData.email}</p>
+                            </div>
+
+                            <div style="background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 15px; margin-top: 25px; border-radius: 0 4px 4px 0;">
+                                <p style="margin: 0; color: #92400e; font-size: 14px;"><strong>Next Steps:</strong> Our team will assign a driver and share their contact details with you shortly before your scheduled pickup time.</p>
+                            </div>
+
+                            <p style="color: #64748b; font-size: 14px; margin-top: 30px; text-align: center;">Need to make a change? Call or WhatsApp us at <strong>+91 72176 67160</strong>.</p>
                         </td>
                     </tr>
                 </table>
             </div>`;
 
         const adminHtml = `
-            <div style="font-family: Arial; padding: 20px; border: 2px solid #ffc800;">
-                <h2 style="color: #d97706;">🚨 New Paid Booking!</h2>
-                <p><strong>Name:</strong> ${bookingData.name}</p>
-                <p><strong>Route:</strong> ${bookingData.direction}</p>
-                <p><strong>Payment ID:</strong> ${razorpay_payment_id}</p>
+            <div style="font-family: Arial, sans-serif; background-color: #f4f4f5; padding: 20px;">
+                <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-top: 6px solid #10b981; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 30px;">
+                    <h2 style="color: #047857; margin-top: 0;">🚨 New Paid Booking Received!</h2>
+                    <p style="font-size: 16px; color: #374151;">A new booking has been successfully paid and recorded in the database.</p>
+                    
+                    <div style="background-color: #f9fafb; padding: 20px; border-radius: 6px; margin-top: 20px;">
+                        <h3 style="margin-top: 0; color: #111827; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px;">Customer Details</h3>
+                        <p style="margin: 5px 0;"><strong>Name:</strong> ${bookingData.name}</p>
+                        <p style="margin: 5px 0;"><strong>Phone:</strong> <a href="tel:${bookingData.phone}" style="color: #2563eb;">${bookingData.phone}</a></p>
+                        <p style="margin: 5px 0;"><strong>Email:</strong> <a href="mailto:${bookingData.email}" style="color: #2563eb;">${bookingData.email}</a></p>
+                    </div>
+
+                    <div style="background-color: #f9fafb; padding: 20px; border-radius: 6px; margin-top: 20px;">
+                        <h3 style="margin-top: 0; color: #111827; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px;">Trip Details</h3>
+                        <p style="margin: 5px 0;"><strong>Amount Paid:</strong> <span style="color: #047857; font-weight: bold; font-size: 16px;">₹${bookingData.price}</span></p>
+                        <p style="margin: 5px 0;"><strong>Route:</strong> ${bookingData.direction}</p>
+                        <p style="margin: 5px 0;"><strong>Trip Type:</strong> ${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'N/A'}</p>
+                        <p style="margin: 5px 0;"><strong>Vehicle:</strong> ${bookingData.specificVehicle} (${bookingData.vehicleType})</p>
+                        <p style="margin: 5px 0;"><strong>Date:</strong> ${bookingData.date}</p>
+                        <p style="margin: 5px 0;"><strong>Time:</strong> ${bookingData.time}</p>
+                        <p style="margin: 5px 0;"><strong>Passengers:</strong> ${bookingData.passengers || 'N/A'}</p>
+                    </div>
+
+                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #6b7280;">
+                        <p style="margin: 0;"><strong>Razorpay Order ID:</strong> ${razorpay_order_id}</p>
+                        <p style="margin: 5px 0 0 0;"><strong>Razorpay Payment ID:</strong> ${razorpay_payment_id}</p>
+                    </div>
+                </div>
             </div>`;
 
         // 🔥 Triggering the new Brevo API Emails
         await sendEmail(bookingData.email, `Booking Confirmed: ${bookingData.direction}`, customerHtml);
-        await sendEmail('mtstravelshelp@gmail.com', `🚨 NEW BOOKING: ${bookingData.direction}`, adminHtml);
+        
+        // 👉 Using your specified email to receive notifications
+        await sendEmail('mtstravelshelp@gmail.com', `🚨 PAID BOOKING: ${bookingData.name} - ${bookingData.direction}`, adminHtml);
 
         res.json({ success: true, message: "Payment verified successfully" });
     } else {
