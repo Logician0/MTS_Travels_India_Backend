@@ -23,6 +23,7 @@ mongoose.connect(process.env.MONGO_URI)
     .then(() => console.log("📂 Connected to MongoDB Database!"))
     .catch((err) => console.log("❌ DB Connection Error:", err));
 
+// 🚨 SCHEMA UPDATED: Added driver fields, status, and `{ timestamps: true }`
 const bookingSchema = new mongoose.Schema({
     customerName: String,
     customerEmail: String,
@@ -37,11 +38,15 @@ const bookingSchema = new mongoose.Schema({
     price: Number,
     paymentId: String,
     orderId: String,
-    // 🚨 ADDED WEDDING CAR FIELDS:
     dateTo: String,
     requirements: String,
-    bookedAt: { type: Date, default: Date.now }
-});
+    bookedAt: { type: Date, default: Date.now },
+    // --- NEW ADMIN DASHBOARD FIELDS ---
+    status: { type: String, default: 'Confirmed' },
+    driverName: { type: String, default: '' },
+    driverPhone: { type: String, default: '' },
+    carNumber: { type: String, default: '' }
+}, { timestamps: true }); // 👈 THIS FIXES THE "N/A" DATE FILTER ISSUE
 
 const Booking = mongoose.model('Booking', bookingSchema);
 
@@ -54,7 +59,7 @@ const razorpay = new Razorpay({
 });
 
 // ==========================================
-// 3. EMAIL SETUP (Brevo API - Firewall Proof)
+// 3. EMAIL SETUP (Brevo API)
 // ==========================================
 const sendEmail = async (to, subject, htmlContent) => {
     try {
@@ -107,16 +112,13 @@ app.post('/api/verify-payment', async (req, res) => {
         .digest('hex');
 
     if (expectedSignature === razorpay_signature) {
-        console.log("================================");
         console.log("💰 SUCCESSFUL PAYMENT RECEIVED!");
-        console.log("================================");
         
         try {
             const newBooking = new Booking({
                 customerName: bookingData.name,
                 customerEmail: bookingData.email,
                 customerPhone: bookingData.phone,
-                // 🚨 Added fallbacks just in case a Wedding Car booking triggers this
                 route: bookingData.direction || 'Wedding Car Rental',
                 tripType: bookingData.tripType || 'Event Booking',
                 vehicleType: bookingData.vehicleType || 'Luxury Class',
@@ -128,7 +130,8 @@ app.post('/api/verify-payment', async (req, res) => {
                 paymentId: razorpay_payment_id,
                 orderId: razorpay_order_id,
                 dateTo: bookingData.dateTo || '',
-                requirements: bookingData.requirements || ''
+                requirements: bookingData.requirements || '',
+                status: 'Confirmed'
             });
 
             await newBooking.save(); 
@@ -137,10 +140,7 @@ app.post('/api/verify-payment', async (req, res) => {
             console.error("❌ Database Save Error:", dbError);
         }
 
-        // ==========================================
-        // 📧 UPDATED DETAILED EMAIL TEMPLATES
-        // ==========================================
-
+        // Customer Email
         const customerHtml = `
             <div style="font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif; background-color: #f8fafc; padding: 30px 15px; margin: 0;">
                 <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
@@ -174,26 +174,10 @@ app.post('/api/verify-payment', async (req, res) => {
                                         <td><strong>Start Date:</strong></td>
                                         <td style="color: #111827; font-weight: 600;">${bookingData.date || bookingData.dateFrom}</td>
                                     </tr>
-                                    ${bookingData.dateTo ? `
-                                    <tr>
-                                        <td><strong>End Date:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.dateTo}</td>
-                                    </tr>` : ''}
-                                    ${bookingData.time ? `
-                                    <tr>
-                                        <td><strong>Pickup Time:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.time}</td>
-                                    </tr>` : ''}
-                                    ${bookingData.passengers ? `
-                                    <tr>
-                                        <td><strong>Passengers:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.passengers}</td>
-                                    </tr>` : ''}
-                                    ${bookingData.requirements ? `
-                                    <tr>
-                                        <td><strong>Requirements:</strong></td>
-                                        <td style="color: #111827; font-weight: 600;">${bookingData.requirements}</td>
-                                    </tr>` : ''}
+                                    ${bookingData.dateTo ? `<tr><td><strong>End Date:</strong></td><td style="color: #111827; font-weight: 600;">${bookingData.dateTo}</td></tr>` : ''}
+                                    ${bookingData.time ? `<tr><td><strong>Pickup Time:</strong></td><td style="color: #111827; font-weight: 600;">${bookingData.time}</td></tr>` : ''}
+                                    ${bookingData.passengers ? `<tr><td><strong>Passengers:</strong></td><td style="color: #111827; font-weight: 600;">${bookingData.passengers}</td></tr>` : ''}
+                                    ${bookingData.requirements ? `<tr><td><strong>Requirements:</strong></td><td style="color: #111827; font-weight: 600;">${bookingData.requirements}</td></tr>` : ''}
                                 </table>
                             </div>
 
@@ -213,17 +197,18 @@ app.post('/api/verify-payment', async (req, res) => {
                 </table>
             </div>`;
 
+        // Admin Email
         const adminHtml = `
             <div style="font-family: Arial, sans-serif; background-color: #f4f4f5; padding: 20px;">
                 <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-top: 6px solid #10b981; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 30px;">
                     <h2 style="color: #047857; margin-top: 0;">🚨 New Paid Booking Received!</h2>
-                    <p style="font-size: 16px; color: #374151;">A new booking has been successfully paid and recorded in the database.</p>
+                    <p style="font-size: 16px; color: #374151;">A new booking has been successfully paid and recorded.</p>
                     
                     <div style="background-color: #f9fafb; padding: 20px; border-radius: 6px; margin-top: 20px;">
                         <h3 style="margin-top: 0; color: #111827; font-size: 18px; border-bottom: 1px solid #e5e7eb; padding-bottom: 10px;">Customer Details</h3>
                         <p style="margin: 5px 0;"><strong>Name:</strong> ${bookingData.name}</p>
                         <p style="margin: 5px 0;"><strong>Phone:</strong> <a href="tel:${bookingData.phone}" style="color: #2563eb;">${bookingData.phone}</a></p>
-                        <p style="margin: 5px 0;"><strong>Email:</strong> <a href="mailto:${bookingData.email}" style="color: #2563eb;">${bookingData.email}</a></p>
+                        <p style="margin: 5px 0;"><strong>Email:</strong> ${bookingData.email}</p>
                     </div>
 
                     <div style="background-color: #f9fafb; padding: 20px; border-radius: 6px; margin-top: 20px;">
@@ -231,25 +216,15 @@ app.post('/api/verify-payment', async (req, res) => {
                         <p style="margin: 5px 0;"><strong>Amount Paid:</strong> <span style="color: #047857; font-weight: bold; font-size: 16px;">₹${bookingData.price || '0'}</span></p>
                         <p style="margin: 5px 0;"><strong>Route/Service:</strong> ${bookingData.direction || 'Wedding Car Rental'}</p>
                         <p style="margin: 5px 0;"><strong>Trip Type:</strong> ${bookingData.tripType ? bookingData.tripType.replace('_', ' ') : 'Event Booking'}</p>
-                        <p style="margin: 5px 0;"><strong>Vehicle:</strong> ${bookingData.specificVehicle || bookingData.carName || 'Premium Vehicle'} (${bookingData.vehicleType || 'Luxury'})</p>
+                        <p style="margin: 5px 0;"><strong>Vehicle:</strong> ${bookingData.specificVehicle || bookingData.carName || 'Premium Vehicle'}</p>
                         <p style="margin: 5px 0;"><strong>Date:</strong> ${bookingData.date || bookingData.dateFrom}</p>
                         ${bookingData.dateTo ? `<p style="margin: 5px 0;"><strong>End Date:</strong> ${bookingData.dateTo}</p>` : ''}
                         ${bookingData.time ? `<p style="margin: 5px 0;"><strong>Time:</strong> ${bookingData.time}</p>` : ''}
-                        ${bookingData.passengers ? `<p style="margin: 5px 0;"><strong>Passengers:</strong> ${bookingData.passengers}</p>` : ''}
-                        ${bookingData.requirements ? `<p style="margin: 5px 0;"><strong>Requirements:</strong> ${bookingData.requirements}</p>` : ''}
-                    </div>
-
-                    <div style="margin-top: 20px; padding-top: 20px; border-top: 1px solid #e5e7eb; font-size: 12px; color: #6b7280;">
-                        <p style="margin: 0;"><strong>Razorpay Order ID:</strong> ${razorpay_order_id}</p>
-                        <p style="margin: 5px 0 0 0;"><strong>Razorpay Payment ID:</strong> ${razorpay_payment_id}</p>
                     </div>
                 </div>
             </div>`;
 
-        // 🔥 Triggering the new Brevo API Emails
         await sendEmail(bookingData.email, `Booking Confirmed: ${bookingData.direction || 'Wedding Car Rental'}`, customerHtml);
-        
-        // 👉 Using your specified email to receive notifications
         await sendEmail('mtstravelshelp@gmail.com', `🚨 PAID BOOKING: ${bookingData.name} - ${bookingData.direction || 'Wedding Car Rental'}`, adminHtml);
 
         res.json({ success: true, message: "Payment verified successfully" });
@@ -265,11 +240,80 @@ app.get('/api/bookings', async (req, res) => {
         return res.status(401).json({ success: false, message: "Unauthorized: Incorrect PIN" });
     }
     try {
-        const allBookings = await Booking.find().sort({ bookedAt: -1 });
+        const allBookings = await Booking.find().sort({ createdAt: -1 }); // 👈 Updated to sort by exact creation time
         res.json({ success: true, bookings: allBookings });
     } catch (error) {
         console.error("Error fetching data:", error);
         res.status(500).json({ success: false, message: "Failed to fetch bookings" });
+    }
+});
+
+// --- API 4: CANCEL & REFUND 80% (Admin Dashboard) ---
+app.post('/api/refund-booking', async (req, res) => {
+    const { paymentId, totalAmount } = req.body;
+    const refundAmount = totalAmount * 0.80; 
+
+    try {
+        // Razorpay API expects the amount in paise (multiply by 100)
+        await razorpay.payments.refund(paymentId, {
+            amount: Math.round(refundAmount * 100), 
+            notes: { reason: "Customer Cancellation - 20% Cancellation Fee Applied" }
+        });
+        
+        // Update database
+        await Booking.findOneAndUpdate({ paymentId }, { status: 'Cancelled' });
+        
+        res.json({ success: true, message: `Successfully refunded ₹${refundAmount.toFixed(2)}` });
+    } catch (error) {
+        console.error("Refund Error:", error);
+        res.status(500).json({ success: false, message: "Refund failed via Razorpay." });
+    }
+});
+
+// --- API 5: ASSIGN DRIVER & NOTIFY CUSTOMER (Admin Dashboard) ---
+app.post('/api/assign-driver', async (req, res) => {
+    const { orderId, driverName, driverPhone, carNumber, customerEmail, customerName } = req.body;
+
+    try {
+        // 1. Update the booking in MongoDB
+        await Booking.findOneAndUpdate(
+            { orderId: orderId },
+            { 
+                driverName, 
+                driverPhone, 
+                carNumber, 
+                status: 'Driver Assigned' 
+            }
+        );
+
+        // 2. The Email Template
+        const driverHtml = `
+            <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;">
+                <div style="background-color: #111827; padding: 20px; text-align: center; border-bottom: 4px solid #ffc800;">
+                    <h2 style="color: #ffffff; margin: 0;">Driver Assigned! 🚖</h2>
+                </div>
+                <div style="padding: 30px; background-color: #ffffff;">
+                    <p style="font-size: 16px; color: #4b5563;">Hi <strong>${customerName}</strong>,</p>
+                    <p style="font-size: 16px; color: #4b5563; line-height: 1.5;">Your ride is coming up soon! Here are your driver and vehicle details. Please contact the driver directly to coordinate the exact pickup point.</p>
+                    
+                    <div style="background-color: #f8fafc; border-left: 4px solid #0F8A7C; padding: 20px; margin: 25px 0; border-radius: 4px; border-top: 1px solid #e2e8f0; border-right: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0;">
+                        <p style="margin: 5px 0; font-size: 16px; color: #1e293b;"><strong>Driver Name:</strong> ${driverName}</p>
+                        <p style="margin: 10px 0; font-size: 16px; color: #1e293b;"><strong>Driver Phone:</strong> <a href="tel:${driverPhone}" style="color: #2563eb; font-weight: bold;">${driverPhone}</a></p>
+                        <p style="margin: 10px 0 5px 0; font-size: 16px; color: #1e293b;"><strong>Vehicle Number:</strong> <span style="background-color: #ffc800; padding: 4px 8px; border-radius: 4px; font-weight: bold; color: #111827;">${carNumber.toUpperCase()}</span></p>
+                    </div>
+
+                    <p style="color: #64748b; font-size: 14px; text-align: center; margin-top: 30px;">Have a safe and comfortable journey with MTS Travels!</p>
+                </div>
+            </div>
+        `;
+
+        // 3. Send the email
+        await sendEmail(customerEmail, `Your Driver Details inside! - MTS Travels`, driverHtml);
+
+        res.json({ success: true, message: "Driver assigned and email sent!" });
+    } catch (error) {
+        console.error("Error assigning driver:", error);
+        res.status(500).json({ success: false, message: "Failed to assign driver." });
     }
 });
 
