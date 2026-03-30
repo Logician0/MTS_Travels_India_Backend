@@ -146,7 +146,7 @@ app.post('/api/verify-payment', async (req, res) => {
                 <table align="center" border="0" cellpadding="0" cellspacing="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 10px rgba(0,0,0,0.05); border: 1px solid #e2e8f0;">
                     <tr>
                         <td align="center" style="background-color: #111827; padding: 0; border-bottom: 4px solid #ffc800;">
-                            <img src="https://www.photo-pick.com/online/albumImage?albumId=e2a9e5c7-f0dd-4a4d-9484-3d9d4c1831b3&imageId=d691e270-cce4-4200-86f8-d0776c08eb9c" alt="MTS Travels India" width="600" style="display: block; width: 100%; height: auto; border: 0;" />
+                            <img src="https://res.cloudinary.com/dbqkbgol3/image/upload/v1774901084/ChatGPT_Image_Mar_23_2026_02_08_20_AM_gay0ec.png" alt="MTS Travels India" width="600" style="display: block; width: 100%; height: auto; border: 0;" />
                         </td>
                     </tr>
                     <tr>
