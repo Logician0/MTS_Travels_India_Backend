@@ -1,0 +1,7 @@
+# Copy to .dev.vars for local development. Never commit actual values.
+MONGODB_URI=
+RAZORPAY_KEY_ID=rzp_test_...
+RAZORPAY_KEY_SECRET=
+BREVO_API_KEY=
+ADMIN_PIN=
+ALLOWED_ORIGIN=https://www.mtstravelsindia.com

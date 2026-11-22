@@ -1,0 +1,18 @@
+{
+  "name": "mts-travels-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261121.1",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.166.0"
+  },
+  "dependencies": {
+    "mongoose": "^9.3.1"
+  }
+}
