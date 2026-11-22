@@ -36,6 +36,8 @@ export default {
     const headers = cors(request, env), url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers });
     if (request.method === 'GET' && url.pathname === '/ping') return new Response('MTS API is awake', { headers });
+    // Razorpay key IDs are publishable browser identifiers. Keep the secret key in a Worker secret.
+    if (request.method === 'GET' && url.pathname === '/api/payment-config') return json({ keyId: env.RAZORPAY_KEY_ID }, 200, headers);
     try {
       if (request.method === 'POST' && url.pathname === '/api/create-order') {
         const { amount, receipt } = await request.json<any>();
