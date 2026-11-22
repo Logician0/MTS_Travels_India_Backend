@@ -1,0 +1,25 @@
+CREATE TABLE IF NOT EXISTS bookings (
+  id TEXT PRIMARY KEY,
+  customer_name TEXT NOT NULL,
+  customer_email TEXT NOT NULL,
+  customer_phone TEXT NOT NULL,
+  route TEXT NOT NULL,
+  trip_type TEXT NOT NULL,
+  vehicle_type TEXT NOT NULL,
+  specific_vehicle TEXT NOT NULL,
+  trip_date TEXT,
+  trip_time TEXT,
+  passengers INTEGER,
+  price REAL NOT NULL,
+  payment_id TEXT UNIQUE NOT NULL,
+  order_id TEXT UNIQUE NOT NULL,
+  date_to TEXT,
+  requirements TEXT,
+  status TEXT NOT NULL DEFAULT 'Confirmed',
+  driver_name TEXT NOT NULL DEFAULT '',
+  driver_phone TEXT NOT NULL DEFAULT '',
+  car_number TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS bookings_created_at ON bookings(created_at DESC);

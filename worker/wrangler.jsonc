@@ -1,12 +1,18 @@
 {
-  "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "mts-travels-api-staging",
-  "main": "src/index.ts",
-  "compatibility_date": "2026-11-22",
-  "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
-  "durable_objects": {
-    "bindings": [{ "name": "BOOKINGS_DB", "class_name": "BookingsDatabase" }]
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BookingsDatabase"] }]
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "mts-travels-api-staging",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-11-22",
+	"compatibility_flags": [
+		"nodejs_compat"
+	],
+	"workers_dev": true,
+	"d1_databases": [
+		{
+			"binding": "BOOKINGS_DB",
+			"database_name": "mts-travels-bookings-staging",
+			"database_id": "decc713d-df64-40aa-b57e-7a6048b65f64",
+			"migrations_dir": "migrations"
+		}
+	]
 }
