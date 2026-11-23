@@ -1,4 +1,4 @@
-interface Env { BOOKINGS_DB: D1Database; RAZORPAY_KEY_ID: string; RAZORPAY_KEY_SECRET: string; BREVO_API_KEY: string; ADMIN_PIN: string; ALLOWED_ORIGIN?: string; }
+interface Env { BOOKINGS_DB: D1Database; RAZORPAY_KEY_ID: string; RAZORPAY_KEY_SECRET: string; BREVO_API_KEY: string; ADMIN_PIN: string; ALLOWED_ORIGIN?: string; PRIVATE_TEST_TOKEN?: string; PRIVATE_TEST_EMAIL?: string; PRIVATE_TEST_EXPIRES_AT?: string; }
 type BookingInput = Record<string, unknown>;
 type Booking = { name: string; email: string; phone: string; direction: string; tripType: string; vehicleType: string; specificVehicle: string; date: string; time: string; passengers: number; price: number; dateTo: string; requirements: string; };
 const basePrices: Record<string, number> = { Delhi: 3499, Mussoorie: 1199, Rishikesh: 1799, Haridwar: 1799, Nainital: 4499, Shimla: 3999, Chandigarh: 2999, Manali: 7499, Jammu: 8499, Agra: 5499, Ghaziabad: 3499, Faridabad: 3499, Gurugram: 3799, Mathura: 4999, Uttarkashi: 4499, Roorkee: 1499, Saharanpur: 1999, Noida: 3499, 'Greater Noida': 3699, Jaipur: 6499 };
@@ -17,8 +17,14 @@ function cors(request: Request, env: Env): HeadersInit {
 }
 function escapeHtml(value: unknown) { return String(value ?? '').replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]!)); }
 function text(value: unknown, field: string, max: number, required = true) { const result = typeof value === 'string' ? value.trim() : ''; if ((required && !result) || result.length > max) throw new ValidationError(`Invalid ${field}`); return result; }
-function authoritativePrice(input: BookingInput) {
+function authoritativePrice(input: BookingInput, env: Env) {
   const tripType = text(input.tripType, 'trip type', 80), vehicleType = text(input.vehicleType, 'vehicle type', 80);
+  if (tripType === 'private_live_test') {
+    const recipient = text(input.email, 'email', 254).toLowerCase(), token = text(input.privateTestToken, 'test access', 128);
+    const expiresAt = Number(env.PRIVATE_TEST_EXPIRES_AT);
+    if (!env.PRIVATE_TEST_TOKEN || !env.PRIVATE_TEST_EMAIL || token !== env.PRIVATE_TEST_TOKEN || recipient !== env.PRIVATE_TEST_EMAIL.toLowerCase() || !Number.isFinite(expiresAt) || Date.now() > expiresAt || vehicleType !== 'private_test') throw new ValidationError('Private test is unavailable');
+    return 1;
+  }
   if (tripType === 'bike_rental') {
     const match = text(input.direction, 'rental duration', 80).match(/^(\d{1,2}) (Hour|Hours|Day|Days) Rental$/);
     if (vehicleType !== 'bike' || !match) throw new ValidationError('Invalid bike rental');
@@ -33,9 +39,9 @@ function authoritativePrice(input: BookingInput) {
   if (!base) throw new ValidationError('Online payment is unavailable for this route');
   return (base + (vehicleType === 'muv' ? 1200 : 0)) * (tripType === 'round_trip' ? 2 : 1);
 }
-function bookingFrom(data: unknown): Booking {
+function bookingFrom(data: unknown, env: Env): Booking {
   if (!data || typeof data !== 'object') throw new ValidationError('Invalid booking');
-  const input = data as BookingInput, email = text(input.email, 'email', 254), phone = text(input.phone, 'phone', 20), price = authoritativePrice(input), passengers = Number(input.passengers);
+  const input = data as BookingInput, email = text(input.email, 'email', 254), phone = text(input.phone, 'phone', 20), price = authoritativePrice(input, env), passengers = Number(input.passengers);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('Invalid email');
   if (!/^[0-9+() -]{7,20}$/.test(phone)) throw new ValidationError('Invalid phone');
   if (!Number.isInteger(passengers) || passengers < 1 || passengers > 60) throw new ValidationError('Invalid passengers');
@@ -83,7 +89,7 @@ export default {
     try {
       if (request.method === 'POST' && url.pathname === '/api/create-order') {
         if (!await withinRateLimit(env, `order:${visitor}`, 10, 60_000)) return json({ success: false, message: 'Too many requests' }, 429, headers);
-        const booking = bookingFrom((await request.json<any>()).bookingData);
+        const booking = bookingFrom((await request.json<any>()).bookingData, env);
         const order = await razorpay(env, '/orders', { amount: Math.round(booking.price * 100), currency: 'INR', receipt: `mts_${crypto.randomUUID().replaceAll('-', '').slice(0, 28)}` });
         return json({ success: true, order }, 200, headers);
       }
@@ -91,7 +97,7 @@ export default {
         if (!await withinRateLimit(env, `verify:${visitor}`, 10, 60_000)) return json({ success: false, message: 'Too many requests' }, 429, headers);
         const { razorpay_order_id: orderId, razorpay_payment_id: paymentId, razorpay_signature: signature, bookingData } = await request.json<any>();
         if (!validRazorpayId(orderId, 'order') || !validRazorpayId(paymentId, 'pay') || typeof signature !== 'string' || !/^[a-f0-9]{64}$/i.test(signature)) return json({ success: false, message: 'Invalid payment data.' }, 400, headers);
-        const booking = bookingFrom(bookingData);
+        const booking = bookingFrom(bookingData, env);
         if (!await validSignature(orderId, paymentId, signature, env.RAZORPAY_KEY_SECRET)) return json({ success: false, message: 'Invalid signature.' }, 400, headers);
         if (await env.BOOKINGS_DB.prepare('SELECT id FROM bookings WHERE payment_id=?').bind(paymentId).first()) return json({ success: true, message: 'Payment already verified' }, 200, headers);
         const [order, payment] = await Promise.all([razorpay(env, `/orders/${encodeURIComponent(orderId)}`), razorpay(env, `/payments/${encodeURIComponent(paymentId)}`)]);
