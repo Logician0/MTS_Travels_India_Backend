@@ -2,6 +2,7 @@ interface Env { BOOKINGS_DB: D1Database; RAZORPAY_KEY_ID: string; RAZORPAY_KEY_S
 type BookingInput = Record<string, unknown>;
 type Booking = { name: string; email: string; phone: string; direction: string; tripType: string; vehicleType: string; specificVehicle: string; date: string; time: string; passengers: number; price: number; dateTo: string; requirements: string; };
 const basePrices: Record<string, number> = { Delhi: 3499, Mussoorie: 1199, Rishikesh: 1799, Haridwar: 1799, Nainital: 4499, Shimla: 3999, Chandigarh: 2999, Manali: 7499, Jammu: 8499, Agra: 5499, Ghaziabad: 3499, Faridabad: 3499, Gurugram: 3799, Mathura: 4999, Uttarkashi: 4499, Roorkee: 1499, Saharanpur: 1999, Noida: 3499, 'Greater Noida': 3699, Jaipur: 6499 };
+class ValidationError extends Error {}
 
 // Kept as a harmless export so Cloudflare can retire the old MongoDB object safely.
 export class BookingsDatabase {}
@@ -15,29 +16,29 @@ function cors(request: Request, env: Env): HeadersInit {
   return { ...securityHeaders, ...(origin && allowed.includes(origin) ? { 'access-control-allow-origin': origin } : {}), 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'Content-Type,X-Admin-Pin', vary: 'Origin' };
 }
 function escapeHtml(value: unknown) { return String(value ?? '').replace(/[&<>'"]/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[character]!)); }
-function text(value: unknown, field: string, max: number, required = true) { const result = typeof value === 'string' ? value.trim() : ''; if ((required && !result) || result.length > max) throw new Error(`Invalid ${field}`); return result; }
+function text(value: unknown, field: string, max: number, required = true) { const result = typeof value === 'string' ? value.trim() : ''; if ((required && !result) || result.length > max) throw new ValidationError(`Invalid ${field}`); return result; }
 function authoritativePrice(input: BookingInput) {
   const tripType = text(input.tripType, 'trip type', 80), vehicleType = text(input.vehicleType, 'vehicle type', 80);
   if (tripType === 'bike_rental') {
     const match = text(input.direction, 'rental duration', 80).match(/^(\d{1,2}) (Hour|Hours|Day|Days) Rental$/);
-    if (vehicleType !== 'bike' || !match) throw new Error('Invalid bike rental');
+    if (vehicleType !== 'bike' || !match) throw new ValidationError('Invalid bike rental');
     const quantity = Number(match[1]);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new Error('Invalid rental duration');
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 30) throw new ValidationError('Invalid rental duration');
     return quantity * (match[2].startsWith('Hour') ? 99 : 499);
   }
-  if (!['one_way', 'round_trip'].includes(tripType) || !['sedan', 'muv'].includes(vehicleType)) throw new Error('Online payment is unavailable for this booking');
+  if (!['one_way', 'round_trip'].includes(tripType) || !['sedan', 'muv'].includes(vehicleType)) throw new ValidationError('Online payment is unavailable for this booking');
   const from = text(input.from, 'origin', 80), to = text(input.to, 'destination', 80);
   const city = to === 'Dehradun' ? from : from === 'Dehradun' ? to : '';
   const base = basePrices[city];
-  if (!base) throw new Error('Online payment is unavailable for this route');
+  if (!base) throw new ValidationError('Online payment is unavailable for this route');
   return (base + (vehicleType === 'muv' ? 1200 : 0)) * (tripType === 'round_trip' ? 2 : 1);
 }
 function bookingFrom(data: unknown): Booking {
-  if (!data || typeof data !== 'object') throw new Error('Invalid booking');
+  if (!data || typeof data !== 'object') throw new ValidationError('Invalid booking');
   const input = data as BookingInput, email = text(input.email, 'email', 254), phone = text(input.phone, 'phone', 20), price = authoritativePrice(input), passengers = Number(input.passengers);
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Invalid email');
-  if (!/^[0-9+() -]{7,20}$/.test(phone)) throw new Error('Invalid phone');
-  if (!Number.isInteger(passengers) || passengers < 1 || passengers > 60) throw new Error('Invalid passengers');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new ValidationError('Invalid email');
+  if (!/^[0-9+() -]{7,20}$/.test(phone)) throw new ValidationError('Invalid phone');
+  if (!Number.isInteger(passengers) || passengers < 1 || passengers > 60) throw new ValidationError('Invalid passengers');
   return { name: text(input.name, 'name', 100), email, phone, direction: text(input.direction, 'route', 200), tripType: text(input.tripType, 'trip type', 80), vehicleType: text(input.vehicleType, 'vehicle type', 80), specificVehicle: text(input.specificVehicle || input.carName, 'vehicle', 120), date: text(input.date || input.dateFrom, 'date', 32), time: text(input.time, 'time', 32), passengers, price, dateTo: text(input.dateTo, 'return date', 32, false), requirements: text(input.requirements, 'requirements', 1000, false) };
 }
 function bookingValues(data: Booking, paymentId: string, orderId: string) { return [crypto.randomUUID(), data.name, data.email, data.phone, data.direction, data.tripType, data.vehicleType, data.specificVehicle, data.date, data.time, data.passengers, data.price, paymentId, orderId, data.dateTo, data.requirements]; }
@@ -130,7 +131,8 @@ export default {
         return json({ success: true, message: 'Driver assigned and email sent!' }, 200, headers);
       }
       return json({ message: 'Not found' }, 404, headers);
-    } catch {
+    } catch (error) {
+      if (error instanceof ValidationError) return json({ success: false, message: 'Invalid booking data' }, 400, headers);
       console.error('MTS Worker request failed', { path: url.pathname });
       return json({ success: false, message: 'Service temporarily unavailable' }, 500, headers);
     }
