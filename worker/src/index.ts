@@ -19,12 +19,17 @@ function escapeHtml(value: unknown) { return String(value ?? '').replace(/[&<>'"
 function text(value: unknown, field: string, max: number, required = true) { const result = typeof value === 'string' ? value.trim() : ''; if ((required && !result) || result.length > max) throw new ValidationError(`Invalid ${field}`); return result; }
 function authoritativePrice(input: BookingInput, env: Env) {
   const tripType = text(input.tripType, 'trip type', 80), vehicleType = text(input.vehicleType, 'vehicle type', 80);
-  if (tripType === 'private_live_test') {
+  const fare = standardFare(input, tripType, vehicleType);
+  // Private ₹1 demo: a real route and car booking, priced at ₹1 only for a valid, unexpired token.
+  if (input.privateTestToken) {
     const recipient = text(input.email, 'email', 254).toLowerCase(), token = text(input.privateTestToken, 'test access', 128);
     const expiresAt = Number(env.PRIVATE_TEST_EXPIRES_AT);
-    if (!env.PRIVATE_TEST_TOKEN || !env.PRIVATE_TEST_EMAIL || token !== env.PRIVATE_TEST_TOKEN || recipient !== env.PRIVATE_TEST_EMAIL.toLowerCase() || !Number.isFinite(expiresAt) || Date.now() > expiresAt || vehicleType !== 'private_test') throw new ValidationError('Private test is unavailable');
+    if (!env.PRIVATE_TEST_TOKEN || !env.PRIVATE_TEST_EMAIL || token !== env.PRIVATE_TEST_TOKEN || recipient !== env.PRIVATE_TEST_EMAIL.toLowerCase() || !Number.isFinite(expiresAt) || Date.now() > expiresAt) throw new ValidationError('Private test is unavailable');
     return 1;
   }
+  return fare;
+}
+function standardFare(input: BookingInput, tripType: string, vehicleType: string) {
   if (tripType === 'bike_rental') {
     const match = text(input.direction, 'rental duration', 80).match(/^(\d{1,2}) (Hour|Hours|Day|Days) Rental$/);
     if (vehicleType !== 'bike' || !match) throw new ValidationError('Invalid bike rental');
